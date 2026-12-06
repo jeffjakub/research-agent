@@ -31,7 +31,10 @@ def test_urls_and_list_markers_are_not_counted():
 # ---- config -----------------------------------------------------------------------------
 def test_example_config_loads():
     cfg = load_config(ROOT / "config.example.yaml", env={})
-    assert cfg.provider == "openai" and cfg.model == "gpt-4.1-mini"
+    # This fork runs through the Nous Portal proxy with a prefixed model id
+    # and an explicit nominal price so max_cost_usd still guards the loop.
+    assert cfg.provider == "openai" and cfg.model == "openai/gpt-5.4-mini"
+    assert cfg.price_per_mtok == {"input": 0.40, "output": 1.60}
     assert any(s["type"] == "web" and s["id"].startswith("competitor-") for s in cfg.sources)
     assert cfg.max_steps == 40 and cfg.max_cost_usd == 0.40
 

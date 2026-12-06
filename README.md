@@ -24,12 +24,15 @@ It only reads and reports. It cannot post, email, buy, or change anything.
 pipx install git+https://github.com/redavio/research-agent
 ```
 
-Or from a local copy:
+Or from a local copy (this fork requires Python >= 3.11; verified on 3.14):
 
 ```bash
-python3.11 -m venv .venv
-.venv/bin/pip install -e ".[youtube]"   # [youtube] adds video transcripts; optional
+uv venv --python 3.14 .venv
+uv pip install --python .venv/bin/python -e ".[dev,youtube]"
 ```
+
+`uv` is used because the macOS system `python3` is 3.9. Run the test suite with
+`.venv/bin/python -m pytest` (36 tests, no network or keys needed).
 
 ## Configure
 
@@ -39,21 +42,53 @@ cp config.example.yaml config.yaml
 
 Edit `config.yaml`: what you sell and to whom, competitors (name and URLs), sources, what you care about, what to ignore, and the caps. Source types: `rss`, `web`, `youtube`, `reddit`. The example is a made-up B2B SaaS marketing analytics company.
 
-Put API keys in the environment or a `.env` file next to where you run it (both are git-ignored):
+### Inference: Nous Portal (no vendor API key)
+
+This fork runs against the **Nous Portal subscription proxy**, so no OpenAI or
+Anthropic key is needed. Log in once with `hermes portal`, then start the proxy:
+
+```bash
+hermes proxy start --provider nous   # listens on http://127.0.0.1:8645/v1
+```
+
+`scripts/run-research.sh` starts the proxy on demand if it is not already
+listening, and sets `OPENAI_BASE_URL` / `OPENAI_API_KEY` (the proxy ignores the
+key and attaches/refreshes your Portal credential). Use that wrapper to run:
+
+```bash
+./scripts/run-research.sh --goal "Tell me only if a competitor changed its pricing page."
+```
+
+The default model is `openai/gpt-5.4-mini`, a newer mini-tier model served
+through Portal. Comparable Portal models, all verified to support the tool
+calling this agent depends on: `openai/gpt-4.1-mini` (upstream's default),
+`anthropic/claude-haiku-4.5`, `tencent/hy4-flash`, `z-ai/glm-5.3-flash`. Set one
+in `llm.model` or via `RESEARCH_LLM_MODEL`.
+
+**Cost note:** Portal calls draw on subscription quota, not a per-token API
+bill. `llm.price_per_mtok` in the config is a *nominal* value that keeps
+`limits.max_cost_usd` functioning as a runaway-loop guard; the dollar figure in
+the brief is an internal estimate, not spend. `limits.max_steps` is the real loop
+bound. If the subscription expires, the proxy stops serving until renewed.
+
+Optional, for reddit sources (free "script" app at reddit.com/prefs/apps):
 
 ```
-OPENAI_API_KEY=...
-# or
-ANTHROPIC_API_KEY=...
-RESEARCH_LLM_PROVIDER=anthropic
-RESEARCH_LLM_MODEL=claude-haiku-4-5
-
-# optional, for reddit sources (free "script" app at reddit.com/prefs/apps)
 REDDIT_CLIENT_ID=...
 REDDIT_CLIENT_SECRET=...
 ```
 
-Default is OpenAI `gpt-4.1-mini`, the cheapest model that handles this well.
+<details><summary>Using vendor keys instead (upstream behaviour)</summary>
+
+Set `llm.model` to an unprefixed id such as `gpt-4.1-mini` and export the key:
+
+```
+OPENAI_API_KEY=...
+# or ANTHROPIC_API_KEY=... with RESEARCH_LLM_PROVIDER=anthropic
+```
+
+Do not set `OPENAI_BASE_URL` in that case.
+</details>
 
 ## Run
 
@@ -100,13 +135,13 @@ Research Agent is a starting point, not a finished product. Fork it and change a
 
 ## Where your data goes
 
-- Your config and what the agent reads go only to the AI provider you choose (OpenAI or Anthropic).
+- Your config and what the agent reads go to the inference provider you choose. In this fork that is **Nous Portal** via the local subscription proxy (`http://127.0.0.1:8645`); nothing leaves your machine except to the sources it reads and the Portal inference endpoint.
 - It reads the public sources you list and any public page it decides to open, and calls Reddit and YouTube if you list those sources.
 - Run logs, briefs and memory stay on your machine. Nothing is sent to Redavio.
 
 ## Cost
 
-With `gpt-4.1-mini` and the example config, a full run took 15 to 21 steps and cost about $0.04 to $0.07. A narrow goal that ended in "nothing to report" took 4 steps and cost under $0.01. With Anthropic's `claude-haiku-4-5` a full run costs more, about $0.10 to $0.20. The hard cap defaults to $0.40 a run (`limits.max_cost_usd`). Costs are estimates from token counts and the price table in `llm.py`.
+With `gpt-4.1-mini` and the example config, a full run took 15 to 21 steps and cost about $0.04 to $0.07. A narrow goal that ended in "nothing to report" took 4 steps and cost under $0.01. With Anthropic's `claude-haiku-4-5` a full run costs more, about $0.10 to $0.20. The hard cap defaults to $0.40 a run (`limits.max_cost_usd`). Costs are estimates from token counts and the price table in `llm.py`. In this fork `llm.price_per_mtok` is a nominal value for the Portal model: calls draw on subscription quota, so these dollar figures are internal estimates, not a bill. `limits.max_steps` is the real loop bound.
 
 ## Tests
 

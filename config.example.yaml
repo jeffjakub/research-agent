@@ -53,10 +53,18 @@ limits:
   max_result_chars: 6000 # longest tool result the model sees in one turn
 
 llm:
-  provider: openai       # openai | anthropic  (env RESEARCH_LLM_PROVIDER wins)
-  model: gpt-4.1-mini    # env RESEARCH_LLM_MODEL wins
+  # This fork runs through the Nous Portal subscription proxy (no vendor API key).
+  # scripts/run-research.sh starts the proxy and sets OPENAI_BASE_URL / OPENAI_API_KEY.
+  provider: openai       # the proxy speaks the OpenAI chat-completions protocol
+  model: openai/gpt-5.4-mini   # Nous Portal model id; env RESEARCH_LLM_MODEL wins
   temperature: 0.2
-  # price_per_mtok: { input: 0.40, output: 1.60 }  # only needed for models not in the built-in table
+  # Nominal price. Portal calls draw on subscription quota, not a per-token bill;
+  # this keeps limits.max_cost_usd working as a runaway-loop guard. The built-in
+  # price table keys are unprefixed, so a Portal id needs an explicit value.
+  price_per_mtok: { input: 0.40, output: 1.60 }
+  # Comparable Nous Portal models (all verified tool-call capable):
+  #   anthropic/claude-haiku-4.5  openai/gpt-4.1-mini
+  #   tencent/hy4-flash           z-ai/glm-5.3-flash
 
 output:
   dir: runs
